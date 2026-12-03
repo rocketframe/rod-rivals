@@ -1,0 +1,27 @@
+{
+  "hubApi": 1,
+  "id": "rod-rivals",
+  "name": "Rod Rivals",
+  "url": "./",
+  "pitch": "Foosball come alive. Everyone runs one figure on one rod: pass, shoot, dive. Computer players fill the rest of the table.",
+  "icon": "hub-icon.svg",
+  "players": { "min": 1, "max": 18 },
+  "engine": "relay",
+  "engineConfig": { "results": "host", "msgPerSec": 30, "maxMsgBytes": 8192, "maxStateBytes": 16384 },
+  "reconnectGraceMs": 45000,
+  "minMatchMs": 60000,
+  "ai": {
+    "max": 17,
+    "default": 17,
+    "label": "Computer players",
+    "levels": { "label": "Computer level", "choices": [1, 2, 3], "names": { "1": "Easy", "2": "Normal", "3": "Hard" }, "default": 2 }
+  },
+  "options": [
+    { "key": "goals", "label": "Goals to win", "type": "choice", "choices": [3, 5, 7, 10], "default": 10 }
+  ],
+  "playerOptions": [
+    { "key": "team", "label": "Team", "type": "choice", "choices": ["auto", "amber", "teal"], "names": { "auto": "Any team", "amber": "Amber", "teal": "Teal" }, "default": "auto" },
+    { "key": "position", "label": "Position", "type": "choice", "choices": ["auto", "gk", "def", "mid", "fwd"], "names": { "auto": "Anywhere", "gk": "Keeper", "def": "Defence", "mid": "Midfield", "fwd": "Attack" }, "default": "auto" }
+  ],
+  "score": { "label": "Best goal difference", "order": "desc", "format": "int" }
+}
