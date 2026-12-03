@@ -429,7 +429,8 @@ export class Sim {
       let s = fwd * 0.3 - Math.abs(d - 10) * 0.12 + Math.min(3, this.laneClear(p.x, p.z, q.x, q.z, p.team)) * 1.1;
       if (q.role === 'gk') s -= 6;
       if (fwd < -1) s -= 2;
-      if (q.kind === 'human' && !q.auto && !human) s += 0.6; // the computer likes to involve people
+      // Computer team-mates look for people first, as long as the pass isn't backwards into trouble.
+      if (q.kind === 'human' && !q.auto && !human && q.role !== 'gk') s += fwd > -6 ? 6 : 2;
       if (want) { const c = (dx * want.x + dz * want.z) / d; s += c * 9; if (c < 0.35) s -= 8; }
       s += (this.rng() - 0.5) * (human ? 0.2 : 1.5);
       if (s > bestS) { bestS = s; best = q; }
@@ -444,6 +445,8 @@ export class Sim {
     let sp, vy;
     if (lob) { sp = clamp(7 + d * 0.55, 9.5, 16); const t = d / sp; vy = 0.5 * GRAV * t * 0.9; }
     else { sp = clamp(10.5 + d * 0.72, 12, 23); vy = 0; }
+    // A pass to a person is weighted so they can take it in their stride.
+    if (best.kind === 'human' && !best.auto) sp *= lob ? 0.95 : 0.8;
     p.face = ang;
     this.kick(p, Math.cos(ang) * sp, vy, Math.sin(ang) * sp, lob ? 'lob' : 'pass', 0.4);
     b.target = best.i;
@@ -488,6 +491,14 @@ export class Sim {
     if (sp > 0) {
       const drag = onGround ? Math.max(0, 1 - (0.75 * dt) - (1.6 * dt) / Math.max(sp, 0.1)) : 1 - 0.08 * dt;
       b.vx *= drag; b.vz *= drag;
+    }
+    // A loose ball in a person's patch drifts toward their figure, so it comes to them a little.
+    if (onGround && this.state === 'play') {
+      for (const p of this.active) {
+        if (p.kind !== 'human' || p.auto || p.role === 'gk' || !this.inZone(p, b.x, b.z, 1.2)) continue;
+        const dx = p.x - b.x, dz = p.z - b.z, d = hyp(dx, dz);
+        if (d > 0.5 && d < 6 && sp < 14) { b.vx += (dx / d) * 6 * dt; b.vz += (dz / d) * 6 * dt; }
+      }
     }
     // Sloped corners, as on a real table, roll a dead ball back into play.
     if (Math.abs(b.x) > L_ - 3.3 && Math.abs(b.z) > G + 1.2 && onGround) {
@@ -557,7 +568,7 @@ export class Sim {
       const gk = p.role === 'gk';
       const diving = p.diveT > 0;
       const fastShot = b.lastTeam !== p.team && hyp(b.vx, b.vz) > 19;
-      const reach = gk ? (diving ? 1.18 : p.downT > 0 ? 0.9 : 0.8) : (fastShot ? 0.6 : 0.82) + (p.kind === 'human' && !p.auto ? 0.08 : 0);
+      const reach = gk ? (diving ? 1.18 : p.downT > 0 ? 0.9 : 0.8) : (fastShot ? 0.6 : 0.82) + (p.kind === 'human' && !p.auto ? 0.18 : 0);
       const maxY = gk ? (diving ? 1.7 : 2.15) : 1.2;
       if (b.y > maxY) continue;
       const d = hyp(b.x - p.x, b.z - p.z);
@@ -587,7 +598,7 @@ export class Sim {
     const mine = b.lastTeam === p.team;
     let pc = mine ? clamp(1.35 - sp / 30, 0.55, 0.98) : clamp(1.12 - sp / 21, 0.1, 0.9);
     if (b.target === p.i) pc = Math.max(pc, 0.92);
-    pc *= human ? 1.18 : L.trap;
+    pc *= human ? 1.35 : L.trap;
     if (this.rng() < pc) { this.give(p); return; }
     // Deflection off the figure.
     const dx = b.x - p.x, dz = b.z - p.z, d = hyp(dx, dz) || 1, nx = dx / d, nz = dz / d;
