@@ -1,5 +1,5 @@
 // Rod Rivals: menus, the game loop, and (only when opened from a Rocketframe Hub room) online play.
-import { Sim, buildRoster, POS, PER_TEAM, TEAM_NAMES, ROLE_NAMES } from './sim.js';
+import { Sim, buildRoster, POS, PER_TEAM, MAX_CPU, TEAM_NAMES, ROLE_NAMES } from './sim.js';
 import { TableRenderer, PLAYER_COLORS } from './render.js';
 import { Controller, padsPressing, setupTouch, keyDown } from './input.js';
 import * as audio from './audio.js';
@@ -44,7 +44,7 @@ let lastScore = [0, 0];
 
 function startAttract() {
   mode = 'attract';
-  sim = new Sim({ roster: buildRoster([], 17), target: 99, level: 3, seed: (Math.random() * 1e9) | 0 });
+  sim = new Sim({ roster: buildRoster([], MAX_CPU), target: 99, level: 3, seed: (Math.random() * 1e9) | 0 });
   locals = [];
   R.setRoster(sim.roster, []);
   R.setTarget(5);
@@ -60,7 +60,7 @@ function startLocal() {
     if (ctrl.startsWith('kb')) ctrl = kbCount > 1 ? (kbSeen++ === 0 ? 'kb1' : 'kb2') : 'kb';
     return { id: 'local' + k, team: p.team, role: p.role, name: settings.players.length > 1 ? 'P' + (k + 1) : 'You', ctrl };
   });
-  const roster = buildRoster(humans, 17);
+  const roster = buildRoster(humans, MAX_CPU);
   locals = humans.map((h, k) => ({ index: roster.findIndex((r) => r.id === h.id), ctrl: new Controller(h.ctrl), color: PLAYER_COLORS[k], label: h.name })).filter((l) => l.index >= 0);
   if (isTouch && locals.length === 1) locals[0].ctrl.touchHelp = true;
   sim = new Sim({ roster, target: settings.goals, level: settings.level, seed: (Math.random() * 1e9) | 0 });

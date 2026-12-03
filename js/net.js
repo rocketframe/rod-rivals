@@ -5,7 +5,7 @@
 // 20 times a second. Everyone else sends their stick and buttons to the host and draws the snapshots.
 // The host also saves the match as the room's shared state every few seconds, so a player who reloads,
 // or a new host taking over after the old one left, carries on from there.
-import { Sim, buildRoster } from './sim.js';
+import { Sim, buildRoster, PER_TEAM, MAX_CPU } from './sim.js';
 
 const SNAP_MS = 50;       // 20 snapshots a second
 const SAVE_MS = 3000;     // shared state for rejoining
@@ -97,7 +97,7 @@ export class NetSession {
         const o = p.opts || {};
         return { id, name: p.name || 'Player', team: TEAM_OPT[o.team] ?? null, role: o.position && o.position !== 'auto' ? o.position : null };
       });
-      const ai = this.opts.ai == null ? 17 : +this.opts.ai;
+      const ai = this.opts.ai == null ? MAX_CPU : +this.opts.ai;
       roster = buildRoster(humans, ai);
     }
     const sim = new Sim({ roster, target: this.target, level: +this.opts.aiLevel || 2, seed: (this.seed ^ Date.now()) >>> 0 });
@@ -213,7 +213,7 @@ export class NetSession {
     const places = {}, scores = {};
     this.roster.forEach((r, i) => {
       if (r.kind !== 'human' || !(this.players || []).includes(r.id)) return;
-      const team = i < 9 ? 0 : 1;
+      const team = i < PER_TEAM ? 0 : 1;
       places[r.id] = team === winner ? 1 : 2;
       scores[r.id] = score[team] - score[1 - team];
     });
