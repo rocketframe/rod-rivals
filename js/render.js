@@ -1,7 +1,7 @@
 // Rod Rivals: the 3D table. Draws a "view" of the match (from the local simulation, or from the host's snapshots).
 import * as THREE from 'three';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
-import { L, W, G, GH, ND, BR, POS, PER_TEAM } from './sim.js';
+import { L, W, G, GH, ND, BR, POS, humanZone } from './sim.js';
 
 export const TEAM_COLORS = [
   { shirt: 0xff8a14, trim: 0x2b1b0e, shorts: 0x2a2d3a, keeper: 0x3b2f6b, css: '#f2a23a' }, // Amber
@@ -270,7 +270,7 @@ export class TableRenderer {
           f.charge = new THREE.Mesh(new THREE.RingGeometry(0.82, 1.0, 48, 1, 0, 0.001), new THREE.MeshBasicMaterial({ color: 0xffc04a, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
           f.charge.rotation.x = -Math.PI / 2; f.charge.position.y = 0.04;
           f.root.add(f.charge);
-          const zm = zoneMesh(pos.zone, color);
+          const zm = zoneMesh(humanZone(pos), color);
           this.scene.add(zm); this.zoneMeshes.push(zm);
           f.zone = zm;
         }

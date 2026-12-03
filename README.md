@@ -1,6 +1,6 @@
 # Rod Rivals
 
-Foosball come alive. Every figure on the table is one person or one computer player. You run one figure,
+Foosball come alive, seven a side. Every figure on the table is one person or one computer player. You run one figure,
 and like a figure on a rod you can only reach your own patch of the table. Pass, shoot (hold to charge),
 tackle, and dive if you're in goal. First team to the goal target (3, 5, 7 or 10) wins.
 
@@ -25,7 +25,7 @@ stick and buttons to the host and draws the snapshots, slightly delayed and blen
   browser carries on from the last snapshot.
 
 Player options in the hub lobby: team (Amber, Teal or any) and position (keeper, defence, midfield, attack or
-anywhere). Room options: goals to win, how many computer players (up to 17) and their level. Results: everyone on
+anywhere). Room options: goals to win, how many computer players (up to 13) and their level. Results: everyone on
 the winning team is 1st, everyone else 2nd; the leaderboard score is the team's goal difference. The host reports
 the result (`"results": "host"`), because the host's browser decides the match anyway.
 

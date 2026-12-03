@@ -11,18 +11,21 @@ export const GH = 2.2;      // goal height
 export const ND = 1.7;      // net depth
 export const BR = 0.32;     // ball radius
 export const GRAV = 22;
+// Real foosball is flat: the ball never leaves the table. Set to true to bring back chips, lobs and lifted shots.
+export const BALL_IN_AIR = false;
 
 export const ROLES = ['gk', 'def', 'mid', 'fwd'];
 export const ROLE_NAMES = { gk: 'Keeper', def: 'Defence', mid: 'Midfield', fwd: 'Attack' };
 export const TEAM_NAMES = ['Amber', 'Teal'];
 // Rod x for Amber (team 0); Teal mirrors it. Rods alternate teams down the table like on a real foosball table.
 const ROD_X = { gk: -19, def: -14, mid: -3, fwd: 8.5 };
-const ROD_N = { gk: 1, def: 2, mid: 3, fwd: 3 };
-export const PER_TEAM = 9;
+const ROD_N = { gk: 1, def: 2, mid: 2, fwd: 2 };
+export const PER_TEAM = 7;
+export const MAX_CPU = 2 * PER_TEAM - 1;
 const ROD_DEPTH = 2.6;
 
 // Which positions the computer fills first when it may not fill them all (alternating teams).
-const FILL_ORDER = [0, 4, 7, 1, 2, 3, 5, 6, 8];
+const FILL_ORDER = [0, 3, 5, 1, 2, 4, 6];
 
 const LEVELS = {
   1: { react: 0.30, tackle: 0.18, passErr: 0.11, shotErr: 1.1, speed: 0.88, catch: 0.75, think: [0.6, 1.3], trap: 0.85 },
@@ -42,7 +45,7 @@ export function mulberry32(a) {
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const hyp = (x, z) => Math.sqrt(x * x + z * z);
 
-// The 18 positions: team 0 is players 0-8, team 1 is 9-17. Within a team: GK, DEF x2, MID x3, FWD x3.
+// The 14 positions: team 0 is players 0-6, team 1 is 7-13. Within a team: GK, DEF x2, MID x2, FWD x2.
 export function positions() {
   const out = [];
   for (let team = 0; team < 2; team++) {
@@ -69,9 +72,17 @@ export function positions() {
 }
 export const POS = positions();
 
-// roster: 18 entries { kind: 'human' | 'cpu' | 'empty', id?, name? }
+// A person's figure gets a bigger patch than a computer's: deeper along the table and wider across it,
+// overlapping its neighbours, so the ball reaches people more often.
+export function humanZone(pos) {
+  const z = pos.zone;
+  if (pos.role === 'gk') return { x0: z.x0 - (pos.team === 1 ? 1.2 : 0), x1: z.x1 + (pos.team === 0 ? 1.2 : 0), z0: z.z0 - 0.8, z1: z.z1 + 0.8 };
+  return { x0: Math.max(-L + 0.4, z.x0 - 1.4), x1: Math.min(L - 0.4, z.x1 + 1.4), z0: Math.max(-W + 0.45, z.z0 - 2.2), z1: Math.min(W - 0.45, z.z1 + 2.2) };
+}
+
+// roster: 14 entries { kind: 'human' | 'cpu' | 'empty', id?, name? }
 // Build one from a list of humans with wishes, and how many computer players may join.
-export function buildRoster(humans, aiCount = 17, rng = Math.random) {
+export function buildRoster(humans, aiCount = MAX_CPU) {
   const roster = POS.map(() => ({ kind: 'empty' }));
   const teamCount = [0, 0];
   // Humans with a team and a position first, then a team only, then anything.
@@ -105,7 +116,8 @@ export function buildRoster(humans, aiCount = 17, rng = Math.random) {
 }
 
 export class Sim {
-  constructor({ roster, target = 10, level = 2, seed = 1 }) {
+  constructor({ roster, target = 10, level = 2, seed = 1, air = BALL_IN_AIR }) {
+    this.air = air;
     this.rng = mulberry32(seed >>> 0);
     this.target = target;
     this.level = LEVELS[level] ? level : 2;
@@ -116,7 +128,7 @@ export class Sim {
     this.events = [];
     this.stats = { goals: {}, shots: [0, 0], saves: [0, 0] };
     this.players = POS.map((pos, i) => ({
-      i, ...pos, kind: roster[i].kind, id: roster[i].id ?? null, name: roster[i].name ?? null, auto: false,
+      i, ...pos, zone: roster[i].kind === 'human' ? humanZone(pos) : pos.zone, kind: roster[i].kind, id: roster[i].id ?? null, name: roster[i].name ?? null, auto: false,
       x: pos.home.x, z: pos.home.z, vx: 0, vz: 0, face: pos.team === 0 ? 0 : Math.PI,
       touchCd: 0, tackleCd: 0, stunT: 0, diveT: 0, diveDir: 0, downT: 0, kickT: 0, gainT: 0, holdT: 0,
       think: 0, charge: 0, inp: { mx: 0, mz: 0, a: false, b: false, na: 0, nb: 0, nr: 0 }, seen: { na: 0, nb: 0, nr: 0 },
@@ -152,9 +164,8 @@ export class Sim {
     const b = this.ball;
     Object.assign(b, { x: 0, y: BR, z: 0, vx: 0, vy: 0, vz: 0, owner: -1, target: -1, inNet: 0, stallT: 0 });
     // The centre midfielder of the team kicking off starts on the ball.
-    const k = this.players[this.kickoffTeam * PER_TEAM + 4];
-    const taker = k.kind !== 'empty' ? k : this.active.filter((p) => p.team === this.kickoffTeam && p.role !== 'gk')
-      .sort((a, c) => Math.abs(a.x) - Math.abs(c.x))[0];
+    const taker = this.active.filter((p) => p.team === this.kickoffTeam && p.role !== 'gk')
+      .sort((a, c) => Math.abs(a.rodX) - Math.abs(c.rodX) || (c.kind === 'human') - (a.kind === 'human') || a.slot - c.slot)[0];
     if (taker) {
       const dir = taker.team === 0 ? 1 : -1;
       taker.x = clamp(-0.95 * dir, taker.zone.x0, taker.zone.x1); taker.z = 0; taker.face = taker.team === 0 ? 0 : Math.PI;
@@ -300,7 +311,8 @@ export class Sim {
         run = 0.6;
       } else {
         // Loose ball: go for it if I can get there; else shadow it across my slot.
-        const ic = this.intercept(p);
+        // Nobody can run down a hard shot: figures only react to balls they can follow.
+        const ic = b.lastTeam !== p.team && hyp(b.vx, b.vz) > 17 ? null : this.intercept(p);
         if (ic) { tx = ic.x; tz = ic.z; run = 1; }
         else { tz = clamp(b.z, p.zone.z0 + 0.6, p.zone.z1 - 0.6); tx = p.home.x + (b.x - p.home.x) * 0.15; run = 0.8; }
       }
@@ -410,6 +422,7 @@ export class Sim {
 
   kick(p, vx, vy, vz, kind, power = 0.5) {
     const b = this.ball;
+    if (!this.air) vy = 0;
     b.owner = -1; b.vx = vx; b.vy = vy; b.vz = vz; b.kickBy = p.i; b.lastTeam = p.team; b.lastKickT = this.t; b.stallT = 0;
     // Start the ball just clear of the kicker so it does not touch them again.
     b.x = clamp(p.x + Math.cos(p.face) * 0.7, -L_ + BR, L_ - BR); b.z = clamp(p.z + Math.sin(p.face) * 0.7, -W + BR, W - BR); b.y = Math.max(BR, b.y);
@@ -440,7 +453,7 @@ export class Sim {
     let dx = tx - b.x, dz = tz - b.z; const d = Math.max(0.5, hyp(dx, dz));
     let ang = Math.atan2(dz, dx);
     if (!human) ang += (this.rng() - 0.5) * 2 * this.L.passErr;
-    const lob = this.laneClear(b.x, b.z, tx, tz, p.team) < 0.95 && d > 4.5;
+    const lob = this.air && this.laneClear(b.x, b.z, tx, tz, p.team) < 0.95 && d > 4.5;
     let sp, vy;
     if (lob) { sp = clamp(7 + d * 0.55, 9.5, 16); const t = d / sp; vy = 0.5 * GRAV * t * 0.9; }
     else { sp = clamp(10.5 + d * 0.72, 12, 23); vy = 0; }
@@ -477,6 +490,7 @@ export class Sim {
   ballPhysics(dt) {
     const b = this.ball;
     const prevX = b.x;
+    if (!this.air) { b.y = BR; b.vy = 0; }
     b.vy -= GRAV * dt;
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
     if (b.y < BR) {
@@ -557,7 +571,7 @@ export class Sim {
       const gk = p.role === 'gk';
       const diving = p.diveT > 0;
       const fastShot = b.lastTeam !== p.team && hyp(b.vx, b.vz) > 19;
-      const reach = gk ? (diving ? 1.18 : p.downT > 0 ? 0.9 : 0.8) : (fastShot ? 0.6 : 0.82) + (p.kind === 'human' && !p.auto ? 0.08 : 0);
+      const reach = gk ? (diving ? 1.18 : p.downT > 0 ? 0.9 : 0.8) : (fastShot ? (this.air ? 0.6 : 0.4) : 0.82) + (p.kind === 'human' && !p.auto ? 0.08 : 0);
       const maxY = gk ? (diving ? 1.7 : 2.15) : 1.2;
       if (b.y > maxY) continue;
       const d = hyp(b.x - p.x, b.z - p.z);
