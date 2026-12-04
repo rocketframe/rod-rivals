@@ -43,11 +43,27 @@ test('hub-game.json is well formed', () => {
   assert.ok(m.ai.max <= m.players.max - 1);
 });
 
-test('a person gets a bigger patch than a computer figure in the same position', () => {
+test('a person never gets less of the table than a computer figure in the same position', () => {
+  for (const pos of POS) {
+    const h = humanZone(pos), c = pos.zone;
+    assert.ok(h.x0 <= c.x0 && h.x1 >= c.x1 && h.z0 <= c.z0 && h.z1 >= c.z1, `${pos.team} ${pos.role} ${pos.slot}`);
+  }
   const roster = buildRoster([{ id: 'me', team: 0, role: 'mid' }], MAX_CPU);
   const i = roster.findIndex((r) => r.id === 'me');
-  const sim = new Sim({ roster, seed: 3 });
-  const a = sim.players[i].zone, b = POS[i].zone;
-  assert.ok(a.x1 - a.x0 > b.x1 - b.x0 && a.z1 - a.z0 > b.z1 - b.z0);
-  assert.deepEqual(a, humanZone(POS[i]));
+  assert.deepEqual(new Sim({ roster, seed: 3 }).players[i].zone, humanZone(POS[i]));
+});
+
+test('no two figures share any ground, like rods on a real table', () => {
+  // Every mix of people and computers: compare each figure's widest patch with every other figure's.
+  const overlap = (a, b) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 1e-9 && Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0) > 1e-9;
+  for (let i = 0; i < POS.length; i++) for (let j = i + 1; j < POS.length; j++) {
+    for (const a of [POS[i].zone, humanZone(POS[i])]) for (const b of [POS[j].zone, humanZone(POS[j])]) {
+      assert.ok(!overlap(a, b), `${POS[i].team} ${POS[i].role} ${POS[i].slot} vs ${POS[j].team} ${POS[j].role} ${POS[j].slot}`);
+    }
+  }
+  // Figures on one rod split the width between them with no gaps.
+  for (const p of POS) if (p.role !== 'gk' && p.slot > 0) {
+    const prev = POS.find((q) => q.team === p.team && q.role === p.role && q.slot === p.slot - 1);
+    assert.equal(prev.zone.z1, p.zone.z0);
+  }
 });

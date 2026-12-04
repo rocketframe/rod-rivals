@@ -45,6 +45,19 @@ export function mulberry32(a) {
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const hyp = (x, z) => Math.sqrt(x * x + z * z);
 
+// Like a real table, rods never share ground. Along the table each rod owns the stretch up to halfway to the
+// next rod (either team's), less a small gap; across it the figures on one rod split the width into lanes
+// that meet but never overlap.
+const ROD_GAP = 0.15;
+const RODS = [...new Set(ROLES.flatMap((r) => [ROD_X[r], -ROD_X[r]]))].sort((a, b) => a - b);
+function rodBand(rodX) {
+  const k = RODS.indexOf(rodX);
+  return {
+    x0: k > 0 ? (RODS[k - 1] + rodX) / 2 + ROD_GAP : -L + 0.35,
+    x1: k < RODS.length - 1 ? (RODS[k + 1] + rodX) / 2 - ROD_GAP : L - 0.35,
+  };
+}
+
 // The 14 positions: team 0 is players 0-6, team 1 is 7-13. Within a team: GK, DEF x2, MID x2, FWD x2.
 export function positions() {
   const out = [];
@@ -54,17 +67,19 @@ export function positions() {
       const n = ROD_N[role];
       for (let s = 0; s < n; s++) {
         const rodX = ROD_X[role] * dir;
+        const band = rodBand(rodX);
         let x0, x1, z0, z1;
         if (role === 'gk') {
           x0 = team === 0 ? -L + 0.35 : L - 2.95; x1 = x0 + 2.6;
           z0 = -(G + 1.5); z1 = G + 1.5;
         } else {
           x0 = rodX - ROD_DEPTH; x1 = rodX + ROD_DEPTH;
-          const span = (2 * W) / n, ov = 1.1;
-          z0 = Math.max(-W + 0.45, -W + s * span - ov); z1 = Math.min(W - 0.45, -W + (s + 1) * span + ov);
+          const span = (2 * W) / n;
+          z0 = Math.max(-W + 0.45, -W + s * span); z1 = Math.min(W - 0.45, -W + (s + 1) * span);
         }
+        x0 = Math.max(x0, band.x0); x1 = Math.min(x1, band.x1);
         const hz = role === 'gk' ? 0 : -W + (s + 0.5) * (2 * W) / n;
-        out.push({ team, role, slot: s, rodX, zone: { x0, x1, z0, z1 }, home: { x: role === 'gk' ? (team === 0 ? -L + 1.2 : L - 1.2) : rodX, z: hz } });
+        out.push({ team, role, slot: s, rodX, band, zone: { x0, x1, z0, z1 }, home: { x: role === 'gk' ? (team === 0 ? -L + 1.2 : L - 1.2) : rodX, z: hz } });
       }
     }
   }
@@ -72,12 +87,13 @@ export function positions() {
 }
 export const POS = positions();
 
-// A person's figure gets a bigger patch than a computer's: deeper along the table and wider across it,
-// overlapping its neighbours, so the ball reaches people more often.
+// A person's figure gets a bigger patch than a computer's, but only where that takes no ground from another
+// figure: it may use its rod's whole stretch of the table, and a keeper (alone on its rod) a wider goal mouth.
+// Across the table it keeps its own lane, so it never reaches into a team-mate's.
 export function humanZone(pos) {
-  const z = pos.zone;
-  if (pos.role === 'gk') return { x0: z.x0 - (pos.team === 1 ? 1.2 : 0), x1: z.x1 + (pos.team === 0 ? 1.2 : 0), z0: z.z0 - 0.8, z1: z.z1 + 0.8 };
-  return { x0: Math.max(-L + 0.4, z.x0 - 1.4), x1: Math.min(L - 0.4, z.x1 + 1.4), z0: Math.max(-W + 0.45, z.z0 - 2.2), z1: Math.min(W - 0.45, z.z1 + 2.2) };
+  const z = pos.zone, b = pos.band;
+  if (pos.role === 'gk') return { x0: b.x0, x1: b.x1, z0: z.z0 - 0.8, z1: z.z1 + 0.8 };
+  return { x0: b.x0, x1: b.x1, z0: z.z0, z1: z.z1 };
 }
 
 // roster: 14 entries { kind: 'human' | 'cpu' | 'empty', id?, name? }
